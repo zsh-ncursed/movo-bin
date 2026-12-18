@@ -112,7 +112,11 @@ jobs:
           fi
 
       - name: Publish to the AUR
-        if: steps.compare.outputs.changed == 'true'
+        # shortcut: package retirement. This repo is being deleted (movo-bin is
+        # replaced by movo-gtk-bin). Keep the step disabled so the 30-min cron
+        # can never resurrect the AUR package; delete the repo to remove this
+        # workflow entirely.
+        if: false
         run: |
           set -euo pipefail
           # A push to a nonexistent AUR package creates it, so a fresh clone covers first releases too.
