@@ -142,6 +142,7 @@ jobs:
         if: steps.compare.outputs.changed == 'true'
         run: |
           set -euo pipefail
+          git config --global --add safe.directory "$PWD"
           git config --global user.name  zsh-ncursed
           git config --global user.email zsh.ncursed@gmail.com
           git add PKGBUILD .SRCINFO
