@@ -1,22 +1,26 @@
 # movo-bin
 
 AUR-пакет [movo-bin](https://aur.archlinux.org/packages/movo-bin) — предсобранный
-Wayland-клиент HDRezka, бинарник которого собирает **upstream** (`sachesi/movo`)
-в своём GitHub Actions (archlinux:base-devel, с install-тестом `pacman -U`) и
-прикладывает к каждому релизу как `movo-<ver>-1-x86_64.pkg.tar.zst`.
+Wayland-клиент HDRezka. Бинарник собирает **этот репозиторий**: GitHub Actions
+сам берёт исходники upstream (`sachesi/movo`), компилирует их, упаковывает
+в Arch-пакет, install-тестирует его (`pacman -U`) и прикладывает к релизу этого
+репозитория как `movo-<ver>-1-x86_64.pkg.tar.zst`.
 
-Локальная сборка не нужна: `PKGBUILD` просто распаковывает этот артефакт.
+Локальная сборка на машине пользователя не нужна: `PKGBUILD` просто распаковывает
+этот артефакт из релизов `zsh-ncursed/movo-bin`.
 
 ## CI/CD
 
 `.github/workflows/aur.yml` каждые 30 минут опрашивает новые релизы upstream
 (+ ручной запуск через `workflow_dispatch`). При новой версии:
 
-1. поднимает `pkgver` в `PKGBUILD`, обновляет `sha256sums` (updpkgsums),
-   генерирует `.SRCINFO`;
-2. собирает и install-тестирует пакет (download + unpack + `pacman -U`);
-3. коммитит обновлённый `PKGBUILD` и `.SRCINFO` обратно в этот репозиторий;
-4. пушит их в AUR.
+1. собирает `movo` из исходников upstream (`packaging/aur/PKGBUILD`, контейнер
+   `archlinux:base-devel`) и install-тестирует пакет (`pacman -U`);
+2. публикует готовый `movo-<ver>-1-x86_64.pkg.tar.zst` в релиз этого репозитория;
+3. обновляет корневой `PKGBUILD` (wrapper: распаковка артефакта), заполняет
+   `sha256sums`, генерирует `.SRCINFO`;
+4. коммитит обновлённые `PKGBUILD` и `.SRCINFO` обратно в этот репозиторий;
+5. пушит их в AUR-пакет `movo-bin`.
 
 ## Требуется (secrets)
 

@@ -1,7 +1,9 @@
 name: Update AUR movo-bin
 
-# Watches sachesi/movo for new releases and publishes the prebuilt Arch package
-# (built by the upstream release workflow on GitHub Actions) to the AUR package movo-bin.
+# Watches sachesi/movo for new releases, builds the movo binary from its sources
+# in this CI (so AUR users never compile it), uploads the prebuilt Arch package
+# to this repo's release, updates the wrapper PKGBUILD/.SRCINFO, commits them back
+# and publishes the prebuilt package to the AUR package movo-bin.
 # Upstream has no webhook we could subscribe to, so a scheduled poll does the watching;
 # workflow_dispatch runs the same job by hand for a chosen version.
 
@@ -33,9 +35,10 @@ jobs:
       - name: Set up
         env:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          pacman -Syu --noconfirm --needed git openssh jq pacman-contrib
+          pacman -Syu --noconfirm --needed git openssh jq pacman-contrib github-cli
           useradd -m builder
           [ -n "$AUR_SSH_KEY" ] || { echo "AUR_SSH_KEY is not set in the repository secrets" >&2; exit 1; }
           install -d -m 700 /aur-ssh
@@ -43,6 +46,10 @@ jobs:
           chmod 600 /aur-ssh/key
           # Fingerprint published on aur.archlinux.org.
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > /aur-ssh/known_hosts
+          printf 'machine github.com login oauth password %s\n' "$GH_TOKEN" > ~/.netrc
+          chmod 600 ~/.netrc
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Resolve the version to publish
         id: version
@@ -51,16 +58,16 @@ jobs:
           if [ -n "$VERSION" ]; then
             latest="$VERSION"
           else
-            latest="$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
+            latest="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
           fi
-          # A release tag must be a simple dotted version; refuse anything else.
           case "$latest" in
-            ''|*[!0-9.]*) echo "Refusing to publish bad version: $latest" >&2; exit 1;;
+            ''|*[!0-9a-zA-Z.]*) echo "Refusing to publish bad version: $latest" >&2; exit 1;;
           esac
           echo "latest=$latest"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
         env:
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Compare with the current pkgver
         id: compare
@@ -75,27 +82,55 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Update pkgver, fetch checksums, write .SRCINFO
+      - name: Build the binary and package it from upstream sources
         if: steps.compare.outputs.changed == 'true'
         run: |
           set -euo pipefail
           ver="${{ steps.version.outputs.latest }}"
-          install -d -o builder build
-          cp PKGBUILD build/
+          install -d build
+          cp packaging/aur/PKGBUILD build/
+          sed -i "s/^pkgver=.*/pkgver=$ver/" build/PKGBUILD
+          # Fetch the build dependencies as root (source PKGBUILD inside build/).
+          (source build/PKGBUILD && pacman -S --noconfirm --needed --asdeps "${depends[@]}" "${makedepends[@]}")
+          # Build as an unprivileged user: downloads the upstream source tarball,
+          # compiles movo, and packs movo-<ver>-1-x86_64.pkg.tar.zst.
           chown -R builder build
-          # As the build user: bump pkgver, then updpkgsums downloads the release
-          # asset and writes its sha256, then make the .SRCINFO from the result.
-          su builder -c "cd build && sed -i 's/^pkgver=.*/pkgver=$ver/' PKGBUILD && updpkgsums && makepkg --printsrcinfo > .SRCINFO" 
-          cp build/PKGBUILD build/.SRCINFO .
+          su builder -c 'cd build && makepkg -f --noconfirm'
+          mkdir -p dist
+          mv build/movo-"$ver"-1-x86_64.pkg.tar.zst dist/
 
-      - name: Build and install-test the package
+      - name: Install-test the built package
         if: steps.compare.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          (source PKGBUILD && pacman -S --noconfirm --needed --asdeps "${depends[@]}")
-          # Builder builds (downloads + unpacks, no compilation), then we install-test.
-          su builder -c 'cd build && makepkg -f --noconfirm'
-          pacman -U --noconfirm build/*.pkg.tar.zst
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+
+      - name: Publish the built package to this repo's release
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ver="${{ steps.version.outputs.latest }}"
+          tag="v$ver"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "Movo $ver" \
+              --notes "Prebuilt Arch package built from sachesi/movo v$ver (see .github/workflows/aur.yml)." \
+              dist/*
+          fi
+
+      - name: Update the wrapper PKGBUILD and .SRCINFO
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          ver="${{ steps.version.outputs.latest }}"
+          # Point the wrapper at the release we just published, fill in its checksum
+          # (updpkgsums downloads the artifact), then regenerate .SRCINFO to match.
+          sed -i "s/^pkgver=.*/pkgver=$ver/" PKGBUILD
+          updpkgsums
+          makepkg --printsrcinfo > .SRCINFO
 
       - name: Commit the updated PKGBUILD back to the repo
         if: steps.compare.outputs.changed == 'true'
@@ -112,13 +147,10 @@ jobs:
           fi
 
       - name: Publish to the AUR
-        # shortcut: package retirement. This repo is being deleted (movo-bin is
-        # replaced by movo-gtk-bin). Keep the step disabled so the 30-min cron
-        # can never resurrect the AUR package; delete the repo to remove this
-        # workflow entirely.
-        if: false
+        if: steps.compare.outputs.changed == 'true'
         run: |
           set -euo pipefail
+          ver="${{ steps.version.outputs.latest }}"
           # A push to a nonexistent AUR package creates it, so a fresh clone covers first releases too.
           if ! git clone "ssh://aur@aur.archlinux.org/$AUR_NAME.git" aur 2>/dev/null; then
             mkdir aur
@@ -134,5 +166,5 @@ jobs:
             exit 0
           fi
           git -c user.name=zsh-ncursed -c user.email=zsh.ncursed@gmail.com \
-            commit -m "Update to ${{ steps.version.outputs.latest }}"
-          git push -u origin master
+            commit -m "Update to $ver-1"
+          git push origin HEAD:master
