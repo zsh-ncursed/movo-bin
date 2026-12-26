@@ -124,11 +124,14 @@ jobs:
         run: |
           set -euo pipefail
           ver="${{ steps.version.outputs.latest }}"
-          # Point the wrapper at the release we just published, fill in its checksum
-          # (updpkgsums downloads the artifact), then regenerate .SRCINFO to match.
-          sed -i "s/^pkgver=.*/pkgver=$ver/" PKGBUILD
-          updpkgsums
-          makepkg --printsrcinfo > .SRCINFO
+          # Point the wrapper at the release we just published and regenerate its
+          # checksums and .SRCINFO. makepkg refuses to run as root, so do it as builder.
+          install -d -o builder wrapper
+          cp PKGBUILD .SRCINFO wrapper/
+          chown -R builder wrapper
+          sed -i "s/^pkgver=.*/pkgver=$ver/" wrapper/PKGBUILD
+          su builder -c 'cd wrapper && updpkgsums && makepkg --printsrcinfo > .SRCINFO'
+          cp wrapper/PKGBUILD wrapper/.SRCINFO .
 
       - name: Commit the updated PKGBUILD back to the repo
         if: steps.compare.outputs.changed == 'true'
