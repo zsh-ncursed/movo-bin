@@ -30,6 +30,11 @@ jobs:
       # ssh takes its home from root's passwd entry, not the job HOME.
       GIT_SSH_COMMAND: ssh -i /aur-ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=/aur-ssh/known_hosts -o StrictHostKeyChecking=yes
     steps:
+      - name: Install git before checkout
+        # archlinux:base-devel has no git by default; without it actions/checkout
+        # falls back to downloading a bare tarball (no .git), and later git steps fail.
+        run: pacman -Syu --noconfirm --needed git
+
       - uses: actions/checkout@v4
 
       - name: Set up
