@@ -48,8 +48,6 @@ jobs:
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > /aur-ssh/known_hosts
           printf 'machine github.com login oauth password %s\n' "$GH_TOKEN" > ~/.netrc
           chmod 600 ~/.netrc
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Resolve the version to publish
         id: version
