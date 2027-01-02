@@ -1,6 +1,7 @@
 name: Update AUR movo-bin
 
-# Watches sachesi/movo for new releases, builds the movo binary from its sources
+# Watches zsh-ncursed/movo (a sachesi/movo fork carrying fixes) for new
+# releases, builds the movo binary from its sources
 # in this CI (so AUR users never compile it), uploads the prebuilt Arch package
 # to this repo's release, updates the wrapper PKGBUILD/.SRCINFO, commits them back
 # and publishes the prebuilt package to the AUR package movo-bin.
@@ -26,7 +27,7 @@ jobs:
     container: archlinux:base-devel
     env:
       AUR_NAME: movo-bin
-      UPSTREAM: sachesi/movo
+      UPSTREAM: zsh-ncursed/movo
       # ssh takes its home from root's passwd entry, not the job HOME.
       GIT_SSH_COMMAND: ssh -i /aur-ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=/aur-ssh/known_hosts -o StrictHostKeyChecking=yes
     steps:
@@ -120,7 +121,7 @@ jobs:
             gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber dist/*
           else
             gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "Movo $ver" \
-              --notes "Prebuilt Arch package built from sachesi/movo v$ver (see .github/workflows/aur.yml)." \
+              --notes "Prebuilt Arch package built from zsh-ncursed/movo v$ver (see .github/workflows/aur.yml)." \
               dist/*
           fi
 

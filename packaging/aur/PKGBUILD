@@ -1,6 +1,7 @@
 # Maintainer: zsh-ncursed <zsh.ncursed@gmail.com>
 #
-# Internal, CI-only PKGBUILD: builds the movo binary from upstream (sachesi/movo)
+# Internal, CI-only PKGBUILD: builds the movo binary from the fixed upstream
+# fork (zsh-ncursed/movo)
 # sources. Used by .github/workflows/aur.yml inside an archlinux:base-devel
 # container to produce the prebuilt movo-<ver>-1-x86_64.pkg.tar.zst that gets
 # uploaded to this repo's release and then unpacked by the published movo-bin
@@ -11,7 +12,7 @@ pkgver=0.7.3
 pkgrel=1
 pkgdesc='Wayland client for HDRezka'
 arch=('x86_64')
-url='https://github.com/sachesi/movo'
+url='https://github.com/zsh-ncursed/movo'
 license=('GPL-3.0-only')
 depends=('fontconfig' 'libpipewire' 'libxkbcommon' 'openh264' 'hicolor-icon-theme' 'gcc-libs' 'glibc')
 makedepends=('cargo' 'clang' 'cmake')
